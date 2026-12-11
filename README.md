@@ -78,7 +78,7 @@ and auto-pick the **best model for the job** — all for **$0**.
 | **Capability routing** | `router-code`, `router-reason`, `router-vision`, `router-fast`, `router-long` auto-pick the **best free model** for the task |
 | **Smart fallback** | If an explicit model fails everywhere, it **degrades to the auto-chain** instead of erroring |
 | **Dual API** | Serves **both** OpenAI `/v1/chat/completions` and Anthropic `/v1/messages` (full tool-call + SSE streaming translation) |
-| **Web UI** | Live dashboard at `/ui` — provider health, metrics, 47 models, request log, capability viz |
+| **Web UI** | Live dashboard at `/ui` - provider health, metrics, model catalog, request log, capability viz |
 | **Gateway model discovery** | `/v1/models` returns the full catalog in **both** OpenAI and Anthropic formats — Claude Code lists every model in its `/model` picker |
 | **Health + Metrics** | `/health` (JSON) + `/metrics` (Prometheus) + `/v1/logs` (last 100 requests) |
 | **Virtual keys** | Per-client API keys with RPM + daily limits (`configs/virtual_keys.json`) |
@@ -89,6 +89,10 @@ and auto-pick the **best model for the job** — all for **$0**.
 ---
 
 ## 🚀 Quick Start (3 Ways)
+
+**Requirements:** Python 3.8+ and the standard library only. `curl_cffi` (via `requirements.txt`)
+is optional and gives a browser-identical TLS fingerprint; without it the router falls back to
+`urllib`. No database, no build step.
 
 ### Way 1 — pip (recommended for dev)
 
@@ -132,7 +136,7 @@ GOOGLE_AI_KEY="..." OPENROUTER_KEY="..." python omni_router.py
 ```bash
 curl http://127.0.0.1:8787/health          # {"status":"ok",...}
 curl http://127.0.0.1:8787/metrics         # Prometheus
-curl http://127.0.0.1:8787/v1/models | jq  # 47 models
+curl http://127.0.0.1:8787/v1/models | jq  # model catalog (size depends on configured providers)
 open http://127.0.0.1:8787/ui              # dashboard
 ```
 
@@ -228,7 +232,7 @@ Open **`http://127.0.0.1:8787/ui`** (or `/dashboard`) for the live dashboard:
 - **KPIs** — providers ok/total, requests proxied, models, mode
 - **Providers** — per-key health cards (ok / cooling(30s) / err), ok/fail counts, last error
 - **Capability routing** — which model each `router-*` alias currently picks
-- **Models** — 47 models with search, free/paid tags, provider column
+- **Models** - the full catalog with search, free/paid tags, provider column
 - **Recent requests** — last 100 (model, provider, tokens, latency, status)
 - **Prometheus** — live `/metrics` preview
 
@@ -286,7 +290,7 @@ Or persist in `~/.claude/settings.json`:
 }}
 ```
 
-All 47 models then appear in Claude Code's `/model` picker. Use `router-code` for coding, `router-reason` for reasoning.
+Every catalog model then appears in Claude Code's `/model` picker. Use `router-code` for coding, `router-reason` for reasoning.
 
 ### Codex / Cursor / Continue
 
@@ -342,7 +346,14 @@ export GOOGLE_AI_KEY="AIza..."
 export OPENROUTER_KEY="sk-or-v1-..."
 # ... any provider above ...
 export OMNI_VIRTUAL_KEYS='{"keys":{"sk-client-1":{"name":"alice","rpm":60,"daily_limit":1000}}}'
+export OMNI_AUTO_REFRESH=0          # disable the hourly OpenRouter free-model refresh (see note)
 ```
+
+> **`OMNI_AUTO_REFRESH`** (default `1`). On startup, and then hourly, the router spawns a
+> background thread that fetches `https://openrouter.ai/api/v1/models` to keep the free-model
+> catalog current. Set `OMNI_AUTO_REFRESH=0` for offline/air-gapped runs, locked-down networks
+> where egress to openrouter.ai is not permitted, or when you want startup to make no outbound
+> calls at all. With it disabled the bundled provider/model table is used as-is.
 
 ### `providers.json` (gitignored — secrets stay local)
 
@@ -491,6 +502,7 @@ pytest -q -k "not harness"  # fast, no live AI calls
 | Claude Code `unrecognized_model` | Cosmetic — set `CLAUDE_CODE_DISABLE_UNKNOWN_MODEL_WINDOW_ENFORCEMENT=1` (already in `claude-omni.cmd`) |
 | Docker health never ready | Ensure `OMNI_HOST=0.0.0.0` (already in Dockerfile); check `docker logs omni-router` |
 | `address already in use` | Another router is running — `lsof -i :8787` or check `Startup/OmniRouter.cmd` |
+| Startup delay / no egress on a locked-down network | The hourly OpenRouter catalog refresh is blocked on `openrouter.ai`. Set `OMNI_AUTO_REFRESH=0` to skip it entirely |
 
 ---
 
